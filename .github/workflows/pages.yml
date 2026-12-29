@@ -1,0 +1,46 @@
+name: Publish verified Crypto frontend
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: crypto-pages
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Require a verified independent backend
+        env:
+          API_ORIGIN: ${{ vars.CRYPTO_API_ORIGIN }}
+          PAGES_ORIGIN: https://${{ github.repository_owner }}.github.io
+        run: |
+          node --input-type=module <<'JS'
+          import {writeFile} from 'node:fs/promises';
+          const api=new URL(process.env.API_ORIGIN);
+          if(api.protocol!=='https:'||!api.hostname.endsWith('.workers.dev')||api.pathname!=='/'||api.username||api.password)throw new Error('A verified Cloudflare Worker URL is required.');
+          const headers={origin:process.env.PAGES_ORIGIN};
+          for(const path of ['health','favorites','signals/history?limit=1','market/tickers','market/klines?symbol=BTC_USDT&minutes=60&limit=5']){
+            const response=await fetch(api.origin+'/api/crypto/'+path,{headers,signal:AbortSignal.timeout(30000)});
+            if(!response.ok||response.headers.get('access-control-allow-origin')!==process.env.PAGES_ORIGIN)throw new Error('API/CORS check failed: '+path);
+            const value=await response.json();
+            if(path==='health'&&(value.sourceState!=='connected'||!value.readySeries||Date.now()-Number(value.lastSuccessfulProcessingAt)>20*60000))throw new Error('Monitor not ready.');
+          }
+          await writeFile('runtime-config.js','window.CryptoDeployment=Object.freeze({apiOrigin:'+JSON.stringify(api.origin)+'});\n');
+          JS
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: .
+      - name: Deploy Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
