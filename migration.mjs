@@ -1,6 +1,6 @@
 import { validDrawings } from './drawings.mjs';
 const exactKeys = new Set(['xba1116a9.chart-views.v1', 'xba1116a9.structure-markers.v1']);
-export const allowedKey = key => exactKeys.has(key) || /^radar-drawings-v1:[A-Z0-9_]+:\d+$/.test(key) || /^xba1116a9\.appearance:[a-zA-Z0-9_-]{1,64}$/.test(key);
+export const allowedKey = key => exactKeys.has(key) || /^radar-drawings-v1:(?:BingX:)?[A-Z0-9_]+:\d+$/.test(key) || /^xba1116a9\.appearance:[a-zA-Z0-9_-]{1,64}$/.test(key);
 function safeJson(value, depth = 0) {
   if (depth > 15) return false;
   if (value === null || typeof value === 'boolean') return true;
